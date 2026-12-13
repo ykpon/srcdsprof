@@ -120,6 +120,7 @@ public:
     void SDK_OnUnload() override {
         smutils->RemoveGameFrameHook(Frame);
         if (prof_active()) {tool.End();prof_stop("unload");}
+        prof_shutdown();
     }
 };
 static Extension extension;

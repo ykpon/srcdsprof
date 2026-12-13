@@ -425,9 +425,11 @@ static void write_plugins(FILE *f)
     fputs("],",f);
 }
 
-static void write_json(FILE *f)
+#include "summary.h"
+static void write_json(FILE *f,int shared)
 {
-    fprintf(f, "{\"schema\":1,\"pid\":%ld,\"unix_start\":%ld,", (long)getpid(), session.created);
+    if (shared) fprintf(f,"{\"schema\":1,\"unix_start\":%ld,",session.created);
+    else fprintf(f, "{\"schema\":1,\"pid\":%ld,\"unix_start\":%ld,", (long)getpid(), session.created);
     write_plugins(f);
     field(f, "map", session.map);
     fputc(',', f);
@@ -474,6 +476,7 @@ static void write_json(FILE *f)
         print_ms(f, gap->end - gap->start);
         fputs(",\"thread_cpu_ms\":", f);
         print_ms(f, gap->cpu);
+        if (shared) cpu_json(f,gap);
         if (gap->best) {
             fputc(',', f);
             field(f, "top_plugin", session.plugins[gap->best-1].file);
@@ -485,8 +488,10 @@ static void write_json(FILE *f)
     unsigned total = (unsigned)delivered;
     unsigned first = total > SAMPLE_CAP ? total - SAMPLE_CAP : 0;
     fprintf(f, "]},\"sampling\":{\"requested_hz\":%u,\"error\":%d,\"delivered\":%u,"
-               "\"overruns\":%u,\"overwritten\":%u},\"maps\":[",
+               "\"overruns\":%u,\"overwritten\":%u}",
             session.rate, session.sampling_error, total, (unsigned)overruns, first);
+    if (shared) {inventory_json(f);fputc('}',f);return;}
+    fputs(",\"maps\":[",f);
     for (size_t i = 0; i < session.mapping_count; ++i) {
         const Mapping *mapping = &session.mappings[i];
         fprintf(f,"%s{\"begin\":%" PRIuPTR ",\"end\":%" PRIuPTR ",\"offset\":%" PRIu64 ",",
@@ -560,44 +565,9 @@ int prof_tick(void)
 }
 
 
-#include <spawn.h>
-#include <dirent.h>
-#include <sys/wait.h>
-// An uploader may outlive the server. Do not retain game sockets or log files.
-static int launch_uploader(pid_t *child, char *helper, const char *path)
-{
-    DIR *dir = opendir("/proc/self/fd");
-    if (!dir)
-        return errno;
-    posix_spawn_file_actions_t actions;
-    int error = posix_spawn_file_actions_init(&actions);
-    if (error) {
-        closedir(dir);
-        return error;
-    }
-    struct dirent *entry;
-    while ((entry = readdir(dir)) != NULL) {
-        int fd = atoi(entry->d_name);
-        if (fd > 2 && fd != dirfd(dir)) {
-            error = posix_spawn_file_actions_addclose(&actions, fd);
-            if (error)
-                break;
-        }
-    }
-    closedir(dir);
-    char *args[] = {helper, (char *)path, NULL};
-    char *env[] = {"PATH=/usr/bin:/bin", "LC_ALL=C", "GOMAXPROCS=1", NULL};
-    if (!error)
-        error = posix_spawn(child, helper, &actions, NULL, args, env);
-    posix_spawn_file_actions_destroy(&actions);
-    return error;
-}
-
-
-
-static char message[2048], last_report[768], sending[768];
-static pid_t child_pid;
-
+static char message[2048], last_report[768];
+static int uploading;
+static char *payload;
 static void note(const char *format,...)
 {
     size_t off=strlen(message);
@@ -607,23 +577,52 @@ static void note(const char *format,...)
     va_end(ap);
 }
 
+char *prof_payload(void)
+{
+    size_t size=0;
+    FILE *f=open_memstream(&payload,&size);
+    if (!f) return NULL;
+    resolve_points();
+    write_json(f,1);
+    int failed=ferror(f);
+    if (fclose(f)) failed=1;
+    for (unsigned i=0;i<nsymbols;i++) free(symbols[i]);
+    return failed || size>8*1024*1024 ? NULL : payload;
+}
+
+void prof_complete(const char *id)
+{
+    free(payload);
+    payload=NULL;
+    uploading=0;
+    if (!id || strlen(id)!=32 || strspn(id,"0123456789abcdef")!=32) {
+        note("Upload failed. Retry: srcds_prof_upload");
+        return;
+    }
+    char link[800];
+    snprintf(link,sizeof(link),"%s.link",last_report);
+    FILE *f=fopen(link,"wx");
+    if (f) {fputs(id,f);fclose(f);}
+    note("https://amxprof.hmm.su/r/%s",id);
+}
+
+#ifdef SOURCE_MOD
+#include "upload.h"
+#endif
+
+int prof_pending(void) {return uploading;}
+void prof_shutdown(void)
+{
+#ifdef SOURCE_MOD
+    finish_upload(1);
+#endif
+}
+
 const char *prof_poll(void)
 {
-    if (child_pid) {
-        int status=0;
-        pid_t pid=waitpid(child_pid,&status,WNOHANG);
-        if (pid>0 || (pid<0 && errno==ECHILD)) {
-            child_pid=0;
-            char receipt[800],id[40]={0};
-            snprintf(receipt,sizeof(receipt),"%s.link",sending);
-            FILE *f=fopen(receipt,"r");
-            if (f) {if (!fgets(id,sizeof(id),f)) id[0]=0;fclose(f);}
-            if ((pid<0 || (WIFEXITED(status) && WEXITSTATUS(status)==0)) &&
-                strlen(id)==32 && strspn(id,"0123456789abcdef")==32)
-                note("https://amxprof.hmm.su/r/%s",id);
-            else note("Upload failed (%d). Retry: srcds_prof_upload",pid>0 && WIFEXITED(status)?WEXITSTATUS(status):-1);
-        }
-    }
+#ifdef SOURCE_MOD
+    finish_upload(0);
+#endif
     static char output[2048];
     if (!message[0]) return NULL;
     memcpy(output,message,sizeof(output));
@@ -633,29 +632,30 @@ const char *prof_poll(void)
 
 void prof_retry(void)
 {
+    if (session.active || uploading) {note("Busy. Retry later.");return;}
     if (!*last_report) {note("No completed capture.");return;}
-    if (child_pid) {note("Upload busy. Retry later: srcds_prof_upload");return;}
-    char local[560],helper[560];
+    char local[560];
     snprintf(local,sizeof(local),"%s/local-only",install_dir);
     if (access(local,F_OK)==0 || errno!=ENOENT) {note("Local only.");return;}
-    snprintf(helper,sizeof(helper),"%s/srcdsprof-upload",install_dir);
-    pid_t pid;
-    int err=launch_uploader(&pid,helper,last_report);
-    if (err) {note("Cannot start srcdsprof-upload (%d). Check chmod +x.",err);return;}
-    child_pid=pid;
-    memcpy(sending,last_report,sizeof(sending));
+    uploading=1;
+#ifdef SOURCE_MOD
+    begin_upload();
+#endif
 }
 
 int prof_start(const char *root,const char *engine,const char *map,int seconds,int hz,int slow_ms,int tick_us)
 {
+    if (uploading) {note("Upload still in progress.");return 0;}
     if (session.active) {note("Already recording.");return 0;}
     if (!root || !*root || strlen(root)>=sizeof(install_dir) || seconds<0 || seconds>86400 ||
         hz<10 || hz>199 || slow_ms<1 || slow_ms>60000) {note("Invalid arguments.");return 0;}
     memset(&session,0,sizeof(session));
     snprintf(install_dir,sizeof(install_dir),"%s",root);
     snprintf(session.directory,sizeof(session.directory),"%s/reports",root);
+    if (mkdir(root,0700)!=0 && errno!=EEXIST) {note("Cannot create profiler directory.");return 0;}
     if (mkdir(session.directory,0700)!=0 && errno!=EEXIST) {note("Cannot create reports folder (%d).",errno);return 0;}
     if (access(session.directory,W_OK|X_OK)) {note("Reports directory is not writable.");return 0;}
+    *last_report=0;
     session.owner=pthread_self();
     session.cs2=!strcmp(engine,"cs2");
     session.created=(long)time(NULL);
@@ -682,7 +682,7 @@ const char *prof_status(void)
 {
     static char line[256];
     snprintf(line,sizeof(line),"%s | %llu ticks | %d CPU samples | %u plugins | upload %s",
-        session.active?"Recording":"Idle",(unsigned long long)session.gaps,delivered,session.plugin_count,child_pid?"active":"idle");
+        session.active?"Recording":"Idle",(unsigned long long)session.gaps,delivered,session.plugin_count,uploading?"active":"idle");
     return line;
 }
 
@@ -702,7 +702,7 @@ void prof_stop(const char *reason)
     if (fd<0) {note("Report create failed (%d).",errno);return;}
     FILE *f=fdopen(fd,"w");
     int ok=0;
-    if (f) {write_json(f);ok=!ferror(f);if(fclose(f)) ok=0;}
+    if (f) {write_json(f,0);ok=!ferror(f);if(fclose(f)) ok=0;}
     else close(fd);
     if (!ok || rename(tmp,path)) {unlink(tmp);note("Report write failed.");return;}
     snprintf(last_report,sizeof(last_report),"%s",path);

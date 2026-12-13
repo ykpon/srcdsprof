@@ -14,6 +14,10 @@ API unsigned prof_enter(int function, uint64_t allocated);
 API void prof_leave(unsigned token, uint64_t allocated);
 API const char *prof_poll(void);
 API void prof_retry(void);
+API void prof_shutdown(void);
+API int prof_pending(void);
+API char *prof_payload(void);
+API void prof_complete(const char *id);
 API const char *prof_status(void);
 #ifdef __cplusplus
 }

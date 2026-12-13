@@ -2,4 +2,3 @@
 *.smx binary
 *.dll binary
 *.so binary
-srcdsprof-upload binary
