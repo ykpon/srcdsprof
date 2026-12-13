@@ -1,0 +1,10 @@
+bin/
+obj/
+build/
+reports/
+local-only
+*.link
+*.key
+.env
+*.tgz
+*.tar.gz
