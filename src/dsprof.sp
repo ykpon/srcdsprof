@@ -3,11 +3,11 @@
 #include <sourcemod>
 
 public Plugin myinfo = {
-    name = "DS Profiler", author = "ykpon", description = "SourcePawn and tick profiler",
+    name = "dsprof", author = "ykpon", description = "SourcePawn and tick profiler",
     version = "1.0.0", url = "https://dsprof.hmm.su"
 };
-public Extension __ext_srcdsprof = {
-    name = "DS Profiler", file = "srcdsprof.ext", autoload = 1, required = 1
+public Extension __ext_dsprof = {
+    name = "dsprof", file = "dsprof.ext", autoload = 1, required = 1
 };
 native bool SrcProf_Begin(const char[] map, int seconds, int hz, int slow, int tickUs);
 native void SrcProf_End(bool mapEnd);

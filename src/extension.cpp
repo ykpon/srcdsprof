@@ -16,8 +16,8 @@ class Tool final : public IProfilingTool {
     PluginEntry entries[512] = {};
     unsigned count = 0;
 public:
-    const char *Name() override { return "srcdsprof"; }
-    const char *Description() override { return "DS Profiler"; }
+    const char *Name() override { return "dsprof"; }
+    const char *Description() override { return "dsprof"; }
     void RenderHelp(void (*)(const char*,...)) override {}
     bool Start() override {return true;}
     void Stop(void (*)(const char*,...)) override {}
@@ -101,7 +101,7 @@ class Extension final : public SDKExtension {
 public:
     bool SDK_OnLoad(char *error,size_t maxlen,bool) override {
         char jit[512];
-        smutils->BuildPath(Path_SM,root,sizeof(root),"data/srcdsprof");
+        smutils->BuildPath(Path_SM,root,sizeof(root),"data/dsprof");
         smutils->BuildPath(Path_SM,jit,sizeof(jit),"bin/sourcepawn.jit.x86.so");
         void *lib=dlopen(jit,RTLD_NOW|RTLD_NOLOAD);
         auto factoryFn=lib?reinterpret_cast<GetSourcePawnFactoryFn>(dlsym(lib,"GetSourcePawnFactory")):nullptr;

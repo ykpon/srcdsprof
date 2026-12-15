@@ -10,8 +10,8 @@ mkdir -p "$dest/extensions" "$dest/plugins" build
 gcc -DSOURCE_MOD -Isrc -std=gnu99 -m32 -O2 -Wall -Wextra -fPIC -fvisibility=hidden -I"$common" -c "$common/profile.c" -o build/profile.o
 g++ -std=c++17 -m32 -O2 -fno-rtti -fno-exceptions -fPIC -fvisibility=hidden -D_LINUX -DPOSIX -DLINUX \
     -Isrc -I"$common" -I"$sdk/public" -I"$sdk/public/amtl" -I"$sdk/public/amtl/amtl" -I"$sdk/sourcepawn/include" \
-    -shared -static-libstdc++ -static-libgcc -Wl,-z,defs,-z,noexecstack -o "$dest/extensions/srcdsprof.ext.so" \
+    -shared -static-libstdc++ -static-libgcc -Wl,-z,defs,-z,noexecstack -o "$dest/extensions/dsprof.ext.so" \
     "$sdk/public/smsdk_ext.cpp" src/extension.cpp build/profile.o -ldl -lrt -pthread -Wl,--disable-new-dtags,-rpath,/usr/local/lib:/usr/lib -l:libcurl.so.4
 compiler="$sm/scripting/spcomp64"
 if [ ! -x "$compiler" ]; then cp "$compiler" build/spcomp64; chmod 755 build/spcomp64; compiler=build/spcomp64; fi
-"$compiler" src/srcdsprof.sp "-i$sm/scripting/include" "-o$dest/plugins/srcdsprof.smx"
+"$compiler" src/dsprof.sp "-i$sm/scripting/include" "-o$dest/plugins/dsprof.smx"

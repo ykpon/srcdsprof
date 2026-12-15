@@ -696,7 +696,7 @@ void prof_stop(const char *reason)
     snprintf(session.reason,sizeof(session.reason),"%s",reason);
     maps(1);
     char path[768],tmp[800];
-    snprintf(path,sizeof(path),"%s/src-%ld-%ld-%u.json",session.directory,session.created,(long)getpid(),session.sequence);
+    snprintf(path,sizeof(path),"%s/dsprof-%ld-%ld-%u.json",session.directory,session.created,(long)getpid(),session.sequence);
     snprintf(tmp,sizeof(tmp),"%s.XXXXXX",path);
     int fd=mkstemp(tmp);
     if (fd<0) {note("Report create failed (%d).",errno);return;}
