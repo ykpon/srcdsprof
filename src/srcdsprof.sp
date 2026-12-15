@@ -3,11 +3,11 @@
 #include <sourcemod>
 
 public Plugin myinfo = {
-    name = "SRCDS Profiler", author = "ykpon", description = "SourcePawn and tick profiler",
-    version = "1.0.0", url = "https://amxprof.hmm.su"
+    name = "DS Profiler", author = "ykpon", description = "SourcePawn and tick profiler",
+    version = "1.0.0", url = "https://dsprof.hmm.su"
 };
 public Extension __ext_srcdsprof = {
-    name = "SRCDS Profiler", file = "srcdsprof.ext", autoload = 1, required = 1
+    name = "DS Profiler", file = "srcdsprof.ext", autoload = 1, required = 1
 };
 native bool SrcProf_Begin(const char[] map, int seconds, int hz, int slow, int tickUs);
 native void SrcProf_End(bool mapEnd);
@@ -16,18 +16,14 @@ native void SrcProf_Retry();
 native bool SrcProf_Active();
 
 public void OnPluginStart() {
-    RegServerCmd("srcds_prof_start", Start);
-    RegServerCmd("srcds_prof_stop", Stop);
-    RegServerCmd("srcds_prof_status", Status);
-    RegServerCmd("srcds_prof_upload", Retry);
-    RegServerCmd("hlds_prof_start", Start);
-    RegServerCmd("hlds_prof_stop", Stop);
-    RegServerCmd("hlds_prof_status", Status);
-    RegServerCmd("hlds_prof_upload", Retry);
+    RegServerCmd("ds_prof_start", Start);
+    RegServerCmd("ds_prof_stop", Stop);
+    RegServerCmd("ds_prof_status", Status);
+    RegServerCmd("ds_prof_upload", Retry);
 }
 void Flush(bool status=false) {
     char text[2048];
-    if (SrcProf_Read(text,sizeof(text),status)) PrintToServer("[srcdsprof] %s",text);
+    if (SrcProf_Read(text,sizeof(text),status)) PrintToServer("[dsprof] %s",text);
 }
 public void OnGameFrame() {
     static int ticks;
@@ -44,7 +40,7 @@ public Action Start(int argc) {
         valid=len>0 && len<=5 && StringToIntEx(arg,values[i])==len;
     }
     if (!valid || values[0]<0 || values[0]>86400 || values[1]<10 || values[1]>199 || values[2]<1 || values[2]>60000) {
-        PrintToServer("srcds_prof_start [seconds 0-86400] [Hz 10-199] [slow ms 1-60000]");
+        PrintToServer("ds_prof_start [seconds 0-86400] [Hz 10-199] [slow ms 1-60000]");
         return Plugin_Handled;
     }
     char map[128]; GetCurrentMap(map,sizeof(map));

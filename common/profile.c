@@ -596,14 +596,14 @@ void prof_complete(const char *id)
     payload=NULL;
     uploading=0;
     if (!id || strlen(id)!=32 || strspn(id,"0123456789abcdef")!=32) {
-        note("Upload failed. Retry: srcds_prof_upload");
+        note("Upload failed. Retry: ds_prof_upload");
         return;
     }
     char link[800];
     snprintf(link,sizeof(link),"%s.link",last_report);
     FILE *f=fopen(link,"wx");
     if (f) {fputs(id,f);fclose(f);}
-    note("https://amxprof.hmm.su/r/%s",id);
+    note("https://dsprof.hmm.su/r/%s",id);
 }
 
 #ifdef SOURCE_MOD

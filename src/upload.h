@@ -26,7 +26,7 @@ static void *send_report(void *unused)
     CURL *c=curl_easy_init();
     if (!c) {if (sqlite) dlclose(sqlite);return NULL;}
     struct curl_slist *headers=curl_slist_append(NULL,"Content-Type: application/json");
-    curl_easy_setopt(c,CURLOPT_URL,"https://amxprof.hmm.su/api/reports");
+    curl_easy_setopt(c,CURLOPT_URL,"https://dsprof.hmm.su/api/reports");
     curl_easy_setopt(c,CURLOPT_HTTPHEADER,headers);
     curl_easy_setopt(c,CURLOPT_POSTFIELDS,body);
     curl_easy_setopt(c,CURLOPT_WRITEFUNCTION,collect);

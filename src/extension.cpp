@@ -17,7 +17,7 @@ class Tool final : public IProfilingTool {
     unsigned count = 0;
 public:
     const char *Name() override { return "srcdsprof"; }
-    const char *Description() override { return "SRCDS Profiler"; }
+    const char *Description() override { return "DS Profiler"; }
     void RenderHelp(void (*)(const char*,...)) override {}
     bool Start() override {return true;}
     void Stop(void (*)(const char*,...)) override {}
